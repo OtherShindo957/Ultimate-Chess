@@ -1,0 +1,62 @@
+name: Ultimate Chess
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run browser
+      - run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 &
+          URL=http://127.0.0.1:8000/dist/ npm run browser
+      - run: cd dist && zip -r ../ultimate-chess-web.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: game
+          path: |
+            ultimate-chess.html
+            ultimate-chess-web.zip
+            THIRD-PARTY.txt
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: game
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes ultimate-chess.html ultimate-chess-web.zip THIRD-PARTY.txt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
