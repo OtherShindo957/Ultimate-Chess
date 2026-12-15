@@ -282,6 +282,7 @@ function tdStep(dt) {
     e.pos +=
       dt * e.speed * (e.boss === 3 && Math.floor(e.pos) % 5 === 0 ? 2.5 : 1);
     if (e.pos >= d.path.length - 1) {
+      shake(4);
       d.hp -= e.boss >= 0 ? 5 : e.p;
       e.gone = true;
     }
@@ -324,6 +325,7 @@ function tdStep(dt) {
     tdRender();
   }
   if (d.end) {
+    fanfare(d.hp > 0 ? 1 : -1);
     D["record" + level] = Math.max(D["record" + level] || 0, d.score);
     save();
     tdRender();
@@ -382,12 +384,4 @@ setInterval(() => {
 }, 40);
 landscape();
 home();
-let invite = new URLSearchParams(location.hash.slice(1, 6));
-if (invite.has("join")) {
-  room = invite.get("join");
-  setup(4);
-  network();
-  netNote(
-    "Check the signaling address before joining: " + invite.get("server"),
-  );
-}
+openInvite();

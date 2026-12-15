@@ -22,34 +22,10 @@ function networkFields() {
   );
 }
 function disconnect() {
-  if (channel) channel.onclose = null;
-  channel?.close();
-  pc?.close();
-  socket?.close();
-  channel = pc = socket = null;
+  closeLobby();
   offset = 0;
-}
-function network(re = false) {
-  reconnecting = re;
-  modal(
-    re ? "Reconnect" : "Peer duel",
-    "<p id=net>Host creates an offer. Guest pastes it, presses Answer and returns the generated code. Host pastes the answer and presses Apply.</p><details><summary>Connection settings</summary>" +
-      networkFields() +
-      '</details><textarea id=exchange placeholder="Offer or answer" rows=3></textarea>' +
-      row(
-        (!re || host ? btn("Offer", "connect(true)") : "") +
-          (!re || !host ? btn("Answer", "connect(false)") : "") +
-          btn("Copy", 'navigator.clipboard.writeText($("#exchange").value)') +
-          btn("Apply", "applyAnswer()"),
-      ) +
-      '<h3>Optional signaling</h3><input id=room placeholder="Room code" value="' +
-      esc(room) +
-      '">' +
-      row(
-        btn("Create invite", "signal(true)") +
-          btn("Join room", "signal(false)"),
-      ),
-  );
+  reconnecting = false;
+  room = "";
 }
 function netNote(s) {
   if ($("#net")) $("#net").textContent = s;
@@ -57,10 +33,11 @@ function netNote(s) {
 async function signal(h) {
   try {
     if (!/^wss?:\/\//.test(S.signal)) throw Error("Set a signaling URL first.");
-    room = h ? crypto.randomUUID().replaceAll("-", "") : $("#room").value;
+    room = h ? crypto.randomUUID().replaceAll("-", "") : $("#wsroom").value;
     if (!/^[a-z0-9]{8,64}$/i.test(room)) throw Error("Invalid room");
-    $("#room").value = room;
-    let ws = new WebSocket(S.signal);
+    $("#wsroom").value = room;
+    closeLobby();
+    let ws = (socket = new WebSocket(S.signal));
     ws.onopen = () => {
       socket = ws;
       ws.send(JSON.stringify({ room }));
@@ -101,6 +78,7 @@ async function applyAnswer(s = $("#exchange").value) {
 async function connect(h, auto = false, code = $("#exchange").value) {
   try {
     if (reconnecting && h !== host) throw Error("Reuse the original host");
+    if (!auto) closeLobby();
     if (channel) channel.onclose = null;
     pc?.close();
     host = h;
@@ -163,6 +141,7 @@ function syncError() {
 function wire(ch) {
   channel = ch;
   ch.onopen = () => {
+    if (channel !== ch) return;
     dialog.close();
     tick = Date.now();
     if (reconnecting) {
@@ -174,6 +153,7 @@ function wire(ch) {
     if (host) newMatch();
   };
   ch.onmessage = (e) => {
+    if (channel !== ch) return;
     try {
       if (typeof e.data !== "string" || e.data.length > 32768) throw 0;
       receive(JSON.parse(e.data));
@@ -182,6 +162,7 @@ function wire(ch) {
     }
   };
   ch.onclose = () => {
+    if (channel !== ch) return;
     if (type === 4 && g && phase !== "home") {
       advice = "Disconnected · use Reconnect";
       if (phase === "play" || phase === "done") render();
@@ -304,6 +285,11 @@ function receive(d) {
     return start(d.init, 4, r);
   }
   if (type !== 4) return;
+  if (Number.isInteger(d.chat) && d.chat >= 0 && d.chat < 3 && $("#message")) {
+    $("#message").textContent =
+      "Friend · " + ["Good luck!", "Nice move!", "Good game!"][d.chat];
+    return;
+  }
   if (d.rating && host) {
     target = bounded(d.rating);
     return;
@@ -364,7 +350,8 @@ function receive(d) {
     return;
   }
   if (d.resign && phase === "play") finish(side, "Resignation");
-  if (!host && d.timeout === g.t && rule.minutes) finish(-g.t, "Time");
+  if (!host && phase === "play" && d.timeout === g.t && rule.minutes)
+    finish(-g.t, "Time");
   if (d.draw && phase === "play" && confirm("Accept draw?")) {
     send({ accepted: true });
     finish(0, "Agreement");

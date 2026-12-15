@@ -25,9 +25,10 @@ const defaults = {
   background: true,
   contrast: false,
   particles: true,
+  shake: true,
   animation: 180,
   volume: 65,
-  music: false,
+  music: true,
   tune: 25,
   effects: 65,
   ui: 20,
@@ -65,7 +66,7 @@ let D = {
     ...JSON.parse(localStorage.getItem("uc01") || "{}"),
   },
   S = (D.settings = { ...defaults, ...D.settings });
-const save = () => localStorage.setItem("uc01", JSON.stringify(D)),
+const save = () => localStorage.setItem(slot, JSON.stringify(D)),
   esc = (s) =>
     String(s)
       .replaceAll("&", "&amp;")
@@ -177,17 +178,20 @@ function stop() {
 function home() {
   stop();
   disconnect();
+  timeline = [];
   phase = "home";
   document.body.classList.toggle("light", S.light);
   $("header").innerHTML =
-    btn("UC  /  v0.1", "leave()") +
+    btn("UC  /  v0.2", "leave()") +
     row(
       btn("How to play", "guide()") +
         btn("Settings", "settings()") +
         btn(esc(S.name) + " · " + rating().r, "profile()"),
     );
   main.innerHTML =
-    "<div class=hero><div class=tag>◆ &nbsp; THE CITADEL &nbsp; / &nbsp; v0.1</div><h1>ULTIMATE<br><span>CHESS</span></h1><div class=stack>" +
+    "<div class=hero>" +
+    (identity ? banner() : "") +
+    "<div class=tag>◆ &nbsp; THE CITADEL &nbsp; / &nbsp; v0.2</div><h1>ULTIMATE<br><span>CHESS</span></h1><div class=stack>" +
     btn("Play Fusion <small>VS COMPUTER</small>", "quick()", "primary") +
     btn("Learn to play <small>STEP BY STEP</small>", "intro()", "learn") +
     "<div class=grid>" +
@@ -197,7 +201,8 @@ function home() {
     btn("More games <small>ALL MODES</small>", "games()") +
     "</div></div><footer>" +
     row(
-      btn("Profile", "profile()") +
+      btn(identity ? "Account" : "Sign in", "accounts()") +
+        btn("Profile", "profile()") +
         btn("Collection", "collection()") +
         btn("Achievements", "awards()") +
         btn("Credits", "credits()"),
@@ -229,7 +234,8 @@ function friends() {
     "Play a friend",
     "<div class=stack>" +
       btn("Take turns on this device", "setup(1)") +
-      btn("Connect online", "setup(4)") +
+      btn("Play Fusion online", "setup(4);network()", "primary") +
+      btn("Other online modes", "setup(4)") +
       "</div>",
   );
 }
@@ -385,6 +391,7 @@ function settings() {
       field("motion", "Reduce motion") +
       field("contrast", "High contrast") +
       field("background", "Moving sky") +
+      field("shake", "Screen shake") +
       field("particles", "Capture sparks") +
       field("animation", "Move duration (ms)", null, 0, 700) +
       btn(
@@ -434,7 +441,13 @@ function profile() {
   let h = D.history;
   modal(
     "Profile",
-    field("name", "Player") +
+    banner() +
+      (phase === "home"
+        ? row(btn("Account", "accounts()") + btn("Edit banner", "tailor()"))
+        : "") +
+      (!identity ? field("name", "Guest name") : "") +
+      missions() +
+      "<h3>Stats</h3>" +
       rank(rating().r) +
       " · Level " +
       (1 + Math.floor(D.xp / 100)) +
@@ -492,6 +505,8 @@ function restore() {
       !d.settings
     )
       throw 0;
+    d.settings = { ...defaults, ...d.settings };
+    if (identity) d.settings.name = identity;
     for (let [k, v] of Object.entries(defaults))
       if (typeof d.settings[k] !== typeof v) throw 0;
     if (
@@ -506,7 +521,7 @@ function restore() {
     )
       throw 0;
     if (confirm("Replace local progress?")) {
-      localStorage.setItem("uc01", JSON.stringify(d));
+      localStorage.setItem(slot, JSON.stringify(d));
       location.reload();
     }
   } catch {
@@ -593,8 +608,8 @@ function getEngineSource() {
 }
 function credits() {
   modal(
-    "Ultimate Chess v0.1",
-    "Stockfish.js 17.1 lite single · Chess.com and Stockfish contributors · GPLv3<br>Pixelify Sans · SIL OFL<br>" +
+    "Ultimate Chess v0.2",
+    "PeerJS · WebRTC room introductions<br>Stockfish.js 17.1 lite single · Chess.com and Stockfish contributors · GPLv3<br>Pixelify Sans · SIL OFL<br>" +
       btn("Stockfish source", "getEngineSource()") +
       btn(
         "Third-party notices",
@@ -663,6 +678,8 @@ function start(m, t, r = S) {
   stop();
   mode = m;
   type = t;
+  timeline = [];
+  declinedReview = false;
   rule = Object.fromEntries(
     ["limit", "minutes", "speed", "prep", "seed"].map((k) => [k, r[k]]),
   );
@@ -859,6 +876,7 @@ function tap(i) {
   let p = g.b[i];
   advice = "";
   if (phase === "prep") {
+    let source = g.b[sel];
     if (
       sel >= 0 &&
       sel !== i &&
@@ -868,6 +886,9 @@ function tap(i) {
       sel = -1;
       coach = "";
       tone(880);
+      render();
+      if (!swap) fusionScene(source, p, i);
+      return;
     } else sel = i === sel || p * side <= 0 ? -1 : i;
     return render();
   }
@@ -898,7 +919,9 @@ function submit(m) {
     commit(m, nowGame());
 }
 function remember() {
-  undo.push(structuredClone({ g, historyLog, captured, rep, last, clocks }));
+  undo.push(
+    structuredClone({ g, historyLog, captured, rep, last, clocks, timeline }),
+  );
   redo = [];
 }
 function travel(dir) {
@@ -907,8 +930,10 @@ function travel(dir) {
   if (!a.length) return;
   bot?.terminate();
   bot = null;
-  b.push(structuredClone({ g, historyLog, captured, rep, last, clocks }));
-  ({ g, historyLog, captured, rep, last, clocks } = a.pop());
+  b.push(
+    structuredClone({ g, historyLog, captured, rep, last, clocks, timeline }),
+  );
+  ({ g, historyLog, captured, rep, last, clocks, timeline } = a.pop());
   over = "";
   phase = "play";
   tick = Date.now();
@@ -923,6 +948,7 @@ function commit(m, time) {
     q = g.b[j],
     cap = q || (!z && j === g.e && abs(p) === 1 ? -sg(p) : 0);
   if (mode === 3 || type === 2) remember();
+  if (mode !== 3 && !g.rt && !training) timeline.push({ position: g, move: m });
   if (cap && z !== -1) captured.push(cap);
   historyLog.push(
     sq(i) +
@@ -943,10 +969,15 @@ function commit(m, time) {
   }
   tone(cap ? 160 : 340);
   refresh();
+  if (z === -1) {
+    fusionScene(p, q, j);
+    return;
+  }
+  if (cap && !over) shake(abs(cap) >= 4 ? 5 : 2);
   let a = $("#c" + i),
     b = $("#c" + j),
     im = b?.querySelector("img");
-  if (!S.motion && im && a) {
+  if (!S.motion && !over && im && a) {
     im.animate(
       [
         {
@@ -1002,10 +1033,12 @@ function finish(w, why) {
       over += " · " + label;
     }
     D.history.unshift({ result, label });
-    D.xp += s === 1 ? 40 : 15;
+    const xp = awardMatch(result);
+    if (xp) over += " · +" + xp + " XP";
     save();
   }
   render();
+  finale(w, why);
 }
 function resign() {
   if (type === 4) send({ resign: true });
@@ -1169,7 +1202,7 @@ function render() {
         (!prepLog.length
           ? btn(
               "Try knight + bishop",
-              "replaceArmy(side>0?[[57,58,false]]:[[1,2,false]])",
+              "replaceArmy(side>0?[[57,58,false]]:[[1,2,false]]);fusionScene(side*2,side*3,side>0?58:2)",
               "learn",
             )
           : btn("Undo", "replaceArmy(prepLog.slice(0,-1))")) +
@@ -1259,7 +1292,9 @@ function render() {
       ? btn("Combinations", 'modal("Field guide",book())')
       : "") +
       btn("Menu", "leave()") +
-      (type === 4 ? btn("Reconnect", "network(true)") : ""),
+      (type === 4 && channel?.readyState !== "open"
+        ? btn("Reconnect", "network(true)", "primary")
+        : ""),
   );
   if (S.hints && !over && !prep && !rev)
     panel +=
@@ -1272,6 +1307,13 @@ function render() {
             : "Tap a dot to move or a ring to capture."
         : help[mode]) +
       "</p>";
+  if (type === 4 && phase === "play" && channel?.readyState === "open")
+    panel +=
+      row(
+        ["Good luck!", "Nice move!", "Good game!"]
+          .map((v, i) => btn(v, "send({chat:" + i + "})"))
+          .join(""),
+      ) + "<small id=message></small>";
   if (mode === 4) panel += "Seed " + rule.seed;
   if (type === 0 && mode !== 3) panel += "<br>Opponent ≈ " + target + " Elo";
   if (over && !training)
@@ -1280,6 +1322,17 @@ function render() {
       type === 4 ? "rematch()" : "start(mode,type)",
       "primary",
     );
+  if (over && timeline.length && mode !== 3 && !training && !declinedReview)
+    panel +=
+      "<div id=askReview><h3>Check your moves?</h3>" +
+      row(
+        btn("Review game", "review()", "learn") +
+          btn(
+            "No thanks",
+            "declinedReview=true;document.getElementById('askReview').remove()",
+          ),
+      ) +
+      "</div>";
   if (training)
     panel = over
       ? "<h2>" +

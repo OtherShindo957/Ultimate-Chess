@@ -13,6 +13,17 @@ let notices =
   read(font + "LICENSE") +
   "\nOptional signaling server uses ws\n" +
   read("node_modules/ws/LICENSE");
+for (const dep of [
+  "peerjs",
+  "@msgpack/msgpack",
+  "peerjs-js-binarypack",
+  "sdp",
+  "webrtc-adapter",
+  "eventemitter3",
+]) {
+  let f = "node_modules/" + dep + "/LICENSE";
+  notices += "\n" + dep + "\n" + read(fs.existsSync(f) ? f : f + ".md");
+}
 write("THIRD-PARTY.txt", notices);
 let data =
   'const fishJS="' +
@@ -27,11 +38,25 @@ let data =
   ).toString("base64") +
   '";\n';
 let code =
+  read("node_modules/peerjs/dist/peerjs.min.js").split(
+    "//# sourceMappingURL",
+  )[0] +
+  "\n;" +
   require("esbuild").transformSync(read("protocol.ts"), {
     loader: "ts",
     target: "es2020",
   }).code +
-  ["rules", "art", "app", "multiplayer", "td"]
+  [
+    "rules",
+    "art",
+    "app",
+    "profiles",
+    "effects",
+    "review",
+    "multiplayer",
+    "rooms",
+    "td",
+  ]
     .map((f) => read(f + ".js"))
     .join(";\n");
 let html = read("index.html").replace(

@@ -1,13 +1,14 @@
 {
   "name": "ultimate-chess",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "",
   "scripts": {
     "test": "node test.js && node signal-test.js",
     "build": "node build.js",
     "lint": "prettier --check \"*.js\" \"*.ts\" && node --check server.js",
-    "typecheck": "tsc --noEmit --strict --target ES2020 protocol.ts",
-    "browser": "node browser.js"
+    "typecheck": "tsc -p tsconfig.json",
+    "browser": "node browser.js && node features-test.js",
+    "rtc": "node rtc-test.js"
   },
   "keywords": [],
   "author": "",
@@ -15,10 +16,14 @@
   "dependencies": {
     "@fontsource/pixelify-sans": "^5.3.1",
     "esbuild": "^0.28.2",
+    "peerjs": "^1.5.5",
     "playwright": "^1.66.0",
     "prettier": "^3.10.3",
     "stockfish": "^17.1.0",
     "typescript": "^5.9.3",
     "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "peer": "^1.0.2"
   }
 }

@@ -27,7 +27,7 @@ function sprite(p) {
       "0 0 0 10 10 10 10 8 6 6 6 6 6 8",
       "0 0 2 0 12 12 10 10 8 8 10 6 6 8",
       "0 2 6 2 2 10 12 10 8 8 10 6 6 8",
-    ][k] || "0 0 2 6 10 12 12 12 12 10 8 6 8 10";
+    ][k] || crowns[k - 7];
   let rect = (x, y, w, h, f) => {
     a.fillStyle = f;
     a.fillRect(x, y, w, h);
@@ -54,6 +54,7 @@ function sprite(p) {
     rect(9, 8, 1, 1, edge);
   }
   if (k > 6) {
+    crest(k, rect, face, edge, shade, gem);
     rect(5, 5, 10, 5, edge);
     rect(9, 2, 2, 2, gem);
     let masks = [
@@ -132,6 +133,7 @@ function landscape(time = 0) {
       for (let i = 0; i < 26; i++)
         box(x - i / 4, y - 28 + i, i / 2 + 1, 6, "#17172e");
   }
+  weather(box, time, r);
   for (let i = 0; i < 45; i++)
     box(r(480), 224 + r(38) + Math.sin(time + i) * 5, 2, 1, "#ffbf72");
 }
@@ -158,17 +160,7 @@ document.addEventListener(
   },
   true,
 );
-setInterval(() => {
-  if (!document.hidden && S.music)
-    tone(
-      [
-        196, 294, 392, 370, 247, 330, 294, 220, 165, 247, 330, 392, 440, 370,
-        294, 247,
-      ][beat++ % 16],
-      S.tune,
-      1,
-    );
-}, 415);
+setInterval(musicTick, 40);
 setInterval(() => {
   if (!document.hidden && S.background && !S.motion)
     landscape(Date.now() / 1300);
