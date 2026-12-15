@@ -70,21 +70,22 @@ write(
 );
 write("dist/engine.js", data);
 write("dist/game.js", code);
+const worker = read("worker.js");
+const version = require("crypto")
+  .createHash("sha256")
+  .update(html + code + data + worker)
+  .digest("hex")
+  .slice(0, 12);
 write(
   "dist/index.html",
   html.replace(
     "<script>CODE",
-    '<link rel=manifest href="./manifest.webmanifest"><script src="./engine.js"></script><script src="./game.js"></script><script>navigator.serviceWorker?.register("./sw.js")',
+    `<link rel="manifest" href="./manifest.webmanifest"><script src="./engine.js?v=${version}"></script><script src="./game.js?v=${version}"></script><script>navigator.serviceWorker?.register("./sw.js",{updateViaCache:"none"}).then(reg=>reg.update()).catch(()=>{})`,
   ),
 );
-let version = require("crypto")
-  .createHash("sha256")
-  .update(html + code + data)
-  .digest("hex")
-  .slice(0, 12);
 write(
   "dist/sw.js",
-  `const v="uc-${version}";self.oninstall=e=>e.waitUntil(caches.open(v).then(c=>c.addAll(['./','./index.html','./engine.js','./game.js','./manifest.webmanifest','./192.png','./512.png'])));self.onactivate=e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('uc-')&&k!==v).map(k=>caches.delete(k)))));self.onfetch=e=>e.respondWith(caches.open(v).then(c=>c.match(e.request)).then(r=>r||fetch(e.request)))`,
+  "const VERSION=" + JSON.stringify(version) + ";\n" + worker,
 );
 write(
   "dist/manifest.webmanifest",
@@ -105,3 +106,18 @@ write(
 for (let n of [192, 512]) fs.copyFileSync(n + ".png", "dist/" + n + ".png");
 
 fs.copyFileSync("stockfish-source.tar.gz", "dist/stockfish-source.tar.gz");
+
+const publicFiles = new Set([
+  "index.html",
+  "engine.js",
+  "game.js",
+  "sw.js",
+  "manifest.webmanifest",
+  "192.png",
+  "512.png",
+  "stockfish-source.tar.gz",
+]);
+for (const entry of fs.readdirSync("dist", { withFileTypes: true })) {
+  if (!entry.isFile() || !publicFiles.has(entry.name))
+    throw Error("Unexpected file in Pages output. Publishing blocked.");
+}
