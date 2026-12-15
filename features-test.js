@@ -25,7 +25,7 @@ const { chromium } = require("playwright"),
     await run('D.xp=160;D.banner="Grove";save();profile()');
     assert(
       await run(
-        'document.querySelector(".flag").innerText.includes("Level 2")',
+        'document.querySelector("dialog .flag").innerText.includes("Level 2")',
       ),
     );
     await run('switchProfile("");accounts()');
